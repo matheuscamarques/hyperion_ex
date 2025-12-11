@@ -1,0 +1,1471 @@
+--- Contexto TOTAL para IA Gerado em qui 11 dez 2025 06:41:17 -03 ---
+
+### 1. ESTRUTURA COMPLETA DE ARQUIVOS E PASTAS ###
+.
+├── _build
+├── chunk_files.sh
+├── config
+│   ├── config.exs
+│   └── runtime.exs
+├── contexto_total.txt
+├── deps
+├── docker-compose.yml
+├── Dockerfile
+├── .formatter.exs
+├── .gitignore
+├── init-db
+│   ├── init.sh
+│   └── init.sql
+├── lib
+│   ├── application.ex
+│   ├── cache_updater.ex
+│   ├── data_resolver.ex
+│   ├── data_seeder.ex
+│   ├── hyperion_ex.ex
+│   ├── kafka_consumer.ex
+│   ├── massive_producer.ex
+│   └── sql_repo.ex
+├── migration.exs
+├── mix.exs
+├── mix.lock
+├── protocol.md
+├── README.md
+├── remote_docker_access.sh
+└── test
+    ├── hyperion_ex_test.exs
+    └── test_helper.exs
+
+6 directories, 26 files
+
+----------------------------------------------------
+### 2. CONTEÚDO DE TODOS OS ARQUIVOS (TEXTO/CÓDIGO) ###
+
+--- ARQUIVO: ./Dockerfile ---
+# ==============================================================================
+# ARGUMENTOS GLOBAIS
+# ==============================================================================
+ARG ELIXIR_VERSION=1.19.4
+ARG OTP_VERSION=28
+ARG ALPINE_VERSION=3.19
+
+# ==============================================================================
+# STAGE 1: Base (Dependências do SO e Ferramentas)
+# ==============================================================================
+FROM elixir:${ELIXIR_VERSION}-otp-${OTP_VERSION}-alpine AS base
+
+# Dependências do SO
+# Nota: 'cmake' é vital para compilar deps do Kafka (crc32cer)
+# 'inotify-tools' é vital para o LiveReload
+RUN apk add --no-cache \
+    build-base \
+    git \
+    unixodbc-dev \
+    inotify-tools \
+    ncurses-libs \
+    cmake
+
+WORKDIR /app
+
+# Instala Hex e Rebar
+RUN mix local.hex --force && \
+    mix local.rebar --force
+
+# ==============================================================================
+# STAGE 2: Development (Rodar localmente)
+# ==============================================================================
+FROM base AS dev
+
+ENV MIX_ENV=dev
+
+# 1. Copia e baixa dependências (Cache Layer)
+COPY mix.exs mix.lock ./
+RUN mix deps.get
+
+# 2. Copia o código fonte
+COPY . .
+
+# Expõe as portas: 4000 (Web) e 4369 (EPMD/Cluster)
+EXPOSE 4000 4369
+
+# Comando padrão (Geralmente sobrescrito pelo docker-compose, mas seguro ter aqui)
+# Atualizado para usar --sname para consistência
+CMD ["elixir", "--sname", "hyperion", "--cookie", "hyperion_secret", "-S", "mix", "run", "--no-halt"]
+--- ARQUIVO: ./README.md ---
+# HyperionEx
+
+**TODO: Add description**
+
+## Installation
+
+If [available in Hex](https://hex.pm/docs/publish), the package can be installed
+by adding `hyperion_ex` to your list of dependencies in `mix.exs`:
+
+```elixir
+def deps do
+  [
+    {:hyperion_ex, "~> 0.1.0"}
+  ]
+end
+```
+
+Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc)
+and published on [HexDocs](https://hexdocs.pm). Once published, the docs can
+be found at <https://hexdocs.pm/hyperion_ex>.
+
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+
+--- ARQUIVO: ./.gitignore ---
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# If you run "mix test --cover", coverage assets end up here.
+/cover/
+
+# The directory Mix downloads your dependencies sources to.
+/deps/
+
+# Where third-party dependencies like ExDoc output generated docs.
+/doc/
+
+# Temporary files, for example, from tests.
+/tmp/
+
+# If the VM crashes, it generates a dump, let's ignore it too.
+erl_crash.dump
+
+# Also ignore archive artifacts (built via "mix archive.build").
+*.ez
+
+# Ignore package tarball (built via "mix hex.build").
+hyperion_ex-*.tar
+
+
+--- ARQUIVO: ./mix.exs ---
+defmodule HyperionEx.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :hyperion_ex, # CORRIGIDO: Nome da aplicação consistente
+      version: "0.1.0",
+      elixir: "~> 1.19.4",
+      start_permanent: Mix.env() == :prod,
+      deps: deps()
+    ]
+  end
+
+  # Função 'application' que aponta para o supervisor
+  def application do
+    [
+      mod: {HyperionEx.Application, []},
+      extra_applications: [:logger, :tds, :jason] # CORRIGIDO: :tds e :jason adicionados
+    ]
+  end
+
+  defp deps do
+    [
+      {:broadway, "~> 1.2.1"},
+      {:broadway_kafka, "~> 0.4.4"},
+      {:ecto, "~> 3.13.5"},
+      {:ecto_sql, "~> 3.13.3"},
+      {:tds, "~> 2.3.6"}, # Driver SQL Server
+      {:redix, "~> 1.5.3"},
+      {:jason, "~> 1.4.4"},
+    ]
+  end
+end
+
+--- ARQUIVO: ./chunk_files.sh ---
+#!/bin/bash
+
+# Define o nome do arquivo de saída
+OUTPUT_FILE="contexto_total.txt"
+
+# Arquivos/Padrões para IGNORAR (para evitar ler binários, logs, e pasta git)
+# Você pode adicionar mais pastas ou extensões aqui (ex: *.log, node_modules)
+IGNORE_PATTERNS="-not -path '*/.git/*' -not -path '*/node_modules/*' -not -name '*.png' -not -name '*.jpg' -not -name '*.gif' -not -name '*.svg'"
+
+# 1. Limpa o arquivo de saída anterior e adiciona cabeçalho
+echo "Gerando o arquivo de contexto TOTAL: $OUTPUT_FILE"
+echo "--- Contexto TOTAL para IA Gerado em $(date) ---" > $OUTPUT_FILE
+echo "" >> $OUTPUT_FILE
+
+# 2. Mapeamento da Estrutura de Pastas e Arquivos (Árvore)
+echo "### 1. ESTRUTURA COMPLETA DE ARQUIVOS E PASTAS ###" >> $OUTPUT_FILE
+# O comando 'tree' é ideal, mas nem sempre está instalado. Se não funcionar, ele usará 'find'.
+if command -v tree &> /dev/null; then
+    tree -a -I '.git|node_modules|__pycache__' >> $OUTPUT_FILE
+else
+    # Alternativa mais robusta se 'tree' não estiver disponível
+    find . -print | sed -e 's;[^/]*/;|____;g;s;____|; |;g' >> $OUTPUT_FILE
+fi
+echo "" >> $OUTPUT_FILE
+echo "----------------------------------------------------" >> $OUTPUT_FILE
+
+# 3. Leitura de Conteúdo de TODOS os Arquivos
+echo "### 2. CONTEÚDO DE TODOS OS ARQUIVOS (TEXTO/CÓDIGO) ###" >> $OUTPUT_FILE
+
+# Usa find para listar todos os arquivos (-type f)
+# O eval adiciona os padrões de ignorar (IGNORE_PATTERNS)
+eval find . -type f $IGNORE_PATTERNS -print0 | while IFS= read -r -d $'\0' file; do
+    # Verifica se o arquivo não é um diretório (evita duplicação de erro)
+    if [ -f "$file" ]; then
+        echo "" >> $OUTPUT_FILE
+        echo "--- ARQUIVO: $file ---" >> $OUTPUT_FILE
+        # Lê o conteúdo. O 'head -c 5000' limita o tamanho para não inchar o arquivo com binários acidentalmente
+        head -c 5000 "$file" >> $OUTPUT_FILE
+    fi
+done
+
+echo "" >> $OUTPUT_FILE
+echo "----------------------------------------------------" >> $OUTPUT_FILE
+echo "### ✅ Geração de Contexto TOTAL Concluída. Arquivo $OUTPUT_FILE pronto. ###" >> $OUTPUT_FILE
+
+echo "Processo finalizado. Verifique o arquivo $OUTPUT_FILE."
+--- ARQUIVO: ./mix.lock ---
+%{
+  "broadway": {:hex, :broadway, "1.2.1", "83a1567423c26885e15f6cd8670ca790370af2fcff2ede7fa88c5ea793087a67", [:mix], [{:gen_stage, "~> 1.0", [hex: :gen_stage, repo: "hexpm", optional: false]}, {:nimble_options, "~> 0.3.7 or ~> 0.4 or ~> 1.0", [hex: :nimble_options, repo: "hexpm", optional: false]}, {:telemetry, "~> 0.4.3 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "68ae63d83b55bdca0f95cd49feee5fb74c5a6bec557caf940860fe07dbc8a4fb"},
+  "broadway_kafka": {:hex, :broadway_kafka, "0.4.4", "ebcaa4b2495c672f459bd8ea12b81ae64dfcfd12ec0a77ef65779e35bffd48e0", [:mix], [{:broadway, "~> 1.0", [hex: :broadway, repo: "hexpm", optional: false]}, {:brod, "~> 3.16 or ~> 4.0", [hex: :brod, repo: "hexpm", optional: false]}, {:telemetry, "~> 0.4.3 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "c595b6d6b6d1eac6bb291b151ad92f7a1a101ec8af173f282a0d4fd8fa88b253"},
+  "brod": {:hex, :brod, "4.5.1", "7fb01e638ec5255ae8204d47f9aea26a631eda6cdc4db7463332c105ff7e6661", [:cmake, :rebar3], [{:kafka_protocol, "4.3.1", [hex: :kafka_protocol, repo: "hexpm", optional: false]}], "hexpm", "5685da36ed9a6f6af7e143631e42a76a9c7f0adc819f800328ba72ed97fea106"},
+  "crc32cer": {:hex, :crc32cer, "1.1.0", "7ee2a301c739f26d19aec56f108c093d167ab131d225f12a0427b3fe4ca45f4e", [:rebar3], [], "hexpm", "3dad917b89631420a54457c34cbe5e64ad45172097117d67721270aadfdba3ea"},
+  "db_connection": {:hex, :db_connection, "2.8.1", "9abdc1e68c34c6163f6fb96a96532272d13ad7ca45262156ae8b7ec6d9dc4bec", [:mix], [{:telemetry, "~> 0.4 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "a61a3d489b239d76f326e03b98794fb8e45168396c925ef25feb405ed09da8fd"},
+  "decimal": {:hex, :decimal, "2.3.0", "3ad6255aa77b4a3c4f818171b12d237500e63525c2fd056699967a3e7ea20f62", [:mix], [], "hexpm", "a4d66355cb29cb47c3cf30e71329e58361cfcb37c34235ef3bf1d7bf3773aeac"},
+  "ecto": {:hex, :ecto, "3.13.5", "9d4a69700183f33bf97208294768e561f5c7f1ecf417e0fa1006e4a91713a834", [:mix], [{:decimal, "~> 2.0", [hex: :decimal, repo: "hexpm", optional: false]}, {:jason, "~> 1.0", [hex: :jason, repo: "hexpm", optional: true]}, {:telemetry, "~> 0.4 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "df9efebf70cf94142739ba357499661ef5dbb559ef902b68ea1f3c1fabce36de"},
+  "ecto_sql": {:hex, :ecto_sql, "3.13.3", "81f7067dd1951081888529002dbc71f54e5e891b69c60195040ea44697e1104a", [:mix], [{:db_connection, "~> 2.4.1 or ~> 2.5", [hex: :db_connection, repo: "hexpm", optional: false]}, {:ecto, "~> 3.13.0", [hex: :ecto, repo: "hexpm", optional: false]}, {:myxql, "~> 0.7", [hex: :myxql, repo: "hexpm", optional: true]}, {:postgrex, "~> 0.19 or ~> 1.0", [hex: :postgrex, repo: "hexpm", optional: true]}, {:tds, "~> 2.1.1 or ~> 2.2", [hex: :tds, repo: "hexpm", optional: true]}, {:telemetry, "~> 0.4.0 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "5751caea36c8f5dd0d1de6f37eceffea19d10bd53f20e5bbe31c45f2efc8944a"},
+  "gen_stage": {:hex, :gen_stage, "1.3.2", "7c77e5d1e97de2c6c2f78f306f463bca64bf2f4c3cdd606affc0100b89743b7b", [:mix], [], "hexpm", "0ffae547fa777b3ed889a6b9e1e64566217413d018cabd825f786e843ffe63e7"},
+  "jason": {:hex, :jason, "1.4.4", "b9226785a9aa77b6857ca22832cffa5d5011a667207eb2a0ad56adb5db443b8a", [:mix], [{:decimal, "~> 1.0 or ~> 2.0", [hex: :decimal, repo: "hexpm", optional: true]}], "hexpm", "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b"},
+  "kafka_protocol": {:hex, :kafka_protocol, "4.3.1", "2dae13a8e647cee6df4da7a4b95820fd239ab7aa4e9655f547bdc1864925e0f2", [:rebar3], [{:crc32cer, "1.1.0", [hex: :crc32cer, repo: "hexpm", optional: false]}], "hexpm", "4384e0686dd955afe0b668b6116ed923777c8a7ed75f080da013719af375238f"},
+  "nimble_options": {:hex, :nimble_options, "1.1.1", "e3a492d54d85fc3fd7c5baf411d9d2852922f66e69476317787a7b2bb000a61b", [:mix], [], "hexpm", "821b2470ca9442c4b6984882fe9bb0389371b8ddec4d45a9504f00a66f650b44"},
+  "redix": {:hex, :redix, "1.5.3", "4eaae29c75e3285c0ff9957046b7c209aa7f72a023a17f0a9ea51c2a50ab5b0f", [:mix], [{:castore, "~> 0.1.0 or ~> 1.0", [hex: :castore, repo: "hexpm", optional: true]}, {:nimble_options, "~> 0.5.0 or ~> 1.0", [hex: :nimble_options, repo: "hexpm", optional: false]}, {:telemetry, "~> 0.4.0 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "7b06fb5246373af41f5826b03334dfa3f636347d4d5d98b4d455b699d425ae7e"},
+  "tds": {:hex, :tds, "2.3.6", "afe20adea07e0db1a99cd689dacd3afa64533d50d0d47a20053f986aa3e5971a", [:mix], [{:db_connection, "~> 2.1", [hex: :db_connection, repo: "hexpm", optional: false]}, {:decimal, "~> 1.9 or ~> 2.0", [hex: :decimal, repo: "hexpm", optional: false]}, {:jason, "~> 1.0", [hex: :jason, repo: "hexpm", optional: true]}, {:table, "~> 0.1.0", [hex: :table, repo: "hexpm", optional: true]}], "hexpm", "a138bee658ea87d5e8af19ec293d77b36e6d25060f6ce910168c9d92d88b5415"},
+  "telemetry": {:hex, :telemetry, "1.3.0", "fedebbae410d715cf8e7062c96a1ef32ec22e764197f70cda73d82778d61e7a2", [:rebar3
+--- ARQUIVO: ./contexto_total.txt ---
+--- Contexto TOTAL para IA Gerado em qui 11 dez 2025 06:41:17 -03 ---
+
+### 1. ESTRUTURA COMPLETA DE ARQUIVOS E PASTAS ###
+.
+├── _build
+├── chunk_files.sh
+├── config
+│   ├── config.exs
+│   └── runtime.exs
+├── contexto_total.txt
+├── deps
+├── docker-compose.yml
+├── Dockerfile
+├── .formatter.exs
+├── .gitignore
+├── init-db
+│   ├── init.sh
+│   └── init.sql
+├── lib
+│   ├── application.ex
+│   ├── cache_updater.ex
+│   ├── data_resolver.ex
+│   ├── data_seeder.ex
+│   ├── hyperion_ex.ex
+│   ├── kafka_consumer.ex
+│   ├── massive_producer.ex
+│   └── sql_repo.ex
+├── migration.exs
+├── mix.exs
+├── mix.lock
+├── protocol.md
+├── README.md
+├── remote_docker_access.sh
+└── test
+    ├── hyperion_ex_test.exs
+    └── test_helper.exs
+
+6 directories, 26 files
+
+----------------------------------------------------
+### 2. CONTEÚDO DE TODOS OS ARQUIVOS (TEXTO/CÓDIGO) ###
+
+--- ARQUIVO: ./Dockerfile ---
+# ==============================================================================
+# ARGUMENTOS GLOBAIS
+# ==============================================================================
+ARG ELIXIR_VERSION=1.19.4
+ARG OTP_VERSION=28
+ARG ALPINE_VERSION=3.19
+
+# ==============================================================================
+# STAGE 1: Base (Dependências do SO e Ferramentas)
+# ==============================================================================
+FROM elixir:${ELIXIR_VERSION}-otp-${OTP_VERSION}-alpine AS base
+
+# Dependências do SO
+# Nota: 'cmake' é vital para compilar deps do Kafka (crc32cer)
+# 'inotify-tools' é vital para o LiveReload
+RUN apk add --no-cache \
+    build-base \
+    git \
+    unixodbc-dev \
+    inotify-tools \
+    ncurses-libs \
+    cmake
+
+WORKDIR /app
+
+# Instala Hex e Rebar
+RUN mix local.hex --force && \
+    mix local.rebar --force
+
+# ==============================================================================
+# STAGE 2: Development (Rodar localmente)
+# ==============================================================================
+FROM base AS dev
+
+ENV MIX_ENV=dev
+
+# 1. Copia e baixa dependências (Cache Layer)
+COPY mix.exs mix.lock ./
+RUN mix deps.get
+
+# 2. Copia o código fonte
+COPY . .
+
+# Expõe as portas: 4000 (Web) e 4369 (EPMD/Cluster)
+EXPOSE 4000 4369
+
+# Comando padrão (Geralmente sobrescrito pelo docker-compose, mas seguro ter aqui)
+# Atualizado para usar --sname para consistência
+CMD ["elixir", "--sname", "hyperion", "--cookie", "hyperion_secret", "-S", "mix", "run", "--no-halt"]
+--- ARQUIVO: ./README.md ---
+# HyperionEx
+
+**TODO: Add description**
+
+## Installation
+
+If [available in Hex](https://hex.pm/docs/publish), the package can be installed
+by adding `hyperion_ex` to your list of dependencies in `mix.exs`:
+
+```elixir
+def deps do
+  [
+    {:hyperion_ex, "~> 0.1.0"}
+  ]
+end
+```
+
+Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc)
+and published on [HexDocs](https://hexdocs.pm). Once published, the docs can
+be found at <https://hexdocs.pm/hyperion_ex>.
+
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+# hyperion_ex
+
+--- ARQUIVO: ./.gitignore ---
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# If you run "mix test --cover", coverage assets end up here.
+/cover/
+
+# The directory Mix downloads your dependencies sources to.
+/deps/
+
+# Where third-party dependencies like ExDoc output generated docs.
+/doc/
+
+# Temporary files, for example, from tests.
+/tmp/
+
+# If the VM crashes, it generates a dump, let's ignore it too.
+erl_crash.dump
+
+# Also ignore archive artifacts (built via "mix archive.build").
+*.ez
+
+# Ignore package tarball (built via "mix hex.build").
+hyperion_ex-*.tar
+
+
+--- ARQUIVO: ./mix.exs ---
+defmodule HyperionEx.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :hyperion_ex, # CORRIGIDO: Nome da aplicação consistente
+      version: "0.1.0",
+      elixir: "~> 1.19.4",
+      start_permanent: Mix.env() == :prod,
+      deps: deps()
+    ]
+  end
+
+  # Função 'application' que aponta para o supervisor
+  def application do
+    [
+      mod: {HyperionEx.Application, []},
+      extra_applications: [:logger, :tds, :jason] # CORRIGIDO: :tds e :jason adicionados
+    ]
+  end
+
+  defp deps do
+    [
+      {:broadway, "~> 1.2.1"},
+      {:broadway_kafka, "~> 0.4.4"},
+      {:ecto, "~> 3.13.5"},
+      {:ecto_sql, "~> 3.13.3"},
+      {:tds, "~> 2.3.6"}, # Driver SQL Server
+      {:redix, "~> 1.5.3"},
+      {:jason, "~> 1.4.4"},
+    ]
+  end
+end
+
+--- ARQUIVO: ./chunk_files.sh ---
+#!/bin/bash
+
+# Define o nome do arquivo de saída
+OUTPUT_FILE="contexto_total.txt"
+
+# Arquivos/Padrões para IGNORAR (para evitar ler binários, logs, e pasta git)
+# Você pode adicionar mais pastas ou extensões aqui (ex: *.log, node_modules)
+IGNORE_PATTERNS="-not -path '*/.git/*' -not -path '*/node_modules/*' -not -name '*.p
+--- ARQUIVO: ./config/runtime.exs ---
+import Config
+
+# --- Configuração do Kafka Consumer (Hyperion) ---
+
+# Definição de variáveis com defaults para desenvolvimento local
+kafka_brokers_str = System.get_env("KAFKA_BROKERS", "localhost:9092")
+kafka_topics = System.get_env("KAFKA_TOPICS", "hyperion_stream_receita")
+consumer_group = System.get_env("KAFKA_GROUP_ID", "hyperion_consumer_v1")
+
+# Tuning de performance via variáveis de ambiente
+processors_concurrency = String.to_integer(System.get_env("BW_PROCESSORS", "50"))
+batch_concurrency = String.to_integer(System.get_env("BW_BATCHERS", "10"))
+batch_size = String.to_integer(System.get_env("BW_BATCH_SIZE", "500"))
+batch_timeout = String.to_integer(System.get_env("BW_BATCH_TIMEOUT", "2000")) # 2 segundos
+
+# CORREÇÃO 1: Função para converter string "host:9092,host2:9092" em [localhost: 9092]
+parse_brokers = fn brokers_str ->
+  brokers_str
+  |> String.split(",")
+  |> Enum.map(fn broker ->
+    case String.split(broker, ":") do
+      [host, port] -> {String.to_atom(host), String.to_integer(port)} # Formato Keyword List [host: port]
+      [host] -> {String.to_atom(host), 9092}
+      _ -> {:localhost, 9092}
+    end
+  end)
+end
+
+# CORREÇÃO 2: Nome do módulo atualizado para HyperionEx.KafkaConsumer
+config :hyperion_ex, HyperionEx.KafkaConsumer,
+  producer: [
+    module: {BroadwayKafka.Producer,
+      [
+        # CORREÇÃO 3: Usamos 'hosts' (que é o que o erro pedia) com a lista formatada corretamente
+        hosts: parse_brokers.(kafka_brokers_str),
+
+        topics: String.split(kafka_topics, ","),
+        group_id: consumer_group,
+
+        # Otimizações do driver Kafka (brod)
+        fetch_bytes: 32_768,
+        max_bytes: 1_048_576,
+        offset_commit_on_ack: true
+      ]
+    }
+  ],
+  processors: [
+    default: [
+      concurrency: processors_concurrency
+    ]
+  ],
+  batchers: [
+    sql_batcher: [
+      concurrency: batch_concurrency,
+      batch_size: batch_size,
+      batch_timeout: batch_timeout
+    ]
+  ]
+
+--- ARQUIVO: ./config/config.exs ---
+import Config  # <--- ESSA LINHA É OBRIGATÓRIA E ESTAVA FALTANDO/FALHANDO
+
+# --- 1. Configuração da Aplicação Core ---
+config :hyperion_ex,
+  ecto_repos: [HyperionEx.SQLRepo],
+  redis_url: System.get_env("REDIS_URL") || "redis://localhost:6379/0"
+
+# --- 2. Configuração do Repositório Ecto ---
+config :hyperion_ex, HyperionEx.SQLRepo,
+  adapter: Ecto.Adapters.SQL.TDS,
+  # ATENÇÃO: Garanta que sua URL aqui (ou no .env) use %40 para o arroba da senha
+  # Ex: "ecto://sa:Hyperion%40123@hyperion_mssql:1433/hyperion"
+  url: System.get_env("DATABASE_URL"),
+  pool_size: 15,
+  show_sensitive_data_on_connection_error: true
+
+# --- 3. Configuração do Redix ---
+config :redix,
+  pools: [
+    redix_pool: [
+      url: {:system, "REDIS_URL"}
+    ]
+  ]
+
+# --- 4. Configuração do Kafka (Broadway) ---
+# Nota: Muitas configs do Kafka você já colocou no runtime.exs,
+# mas se houver algo estático, fica aqui.
+config :hyperion_ex, HyperionEx.KafkaConsumer,
+  producer: [
+    module: {BroadwayKafka.Producer, []} # Configuração base vazia, preenchida no runtime
+  ]
+
+# --- 5. Configuração do Jason ---
+config :jason,
+  library: :jason
+
+# Importa configuração específica do ambiente (dev.exs, prod.exs, test.exs)
+# Se esses arquivos não existirem, comente a linha abaixo para evitar erro
+# import_config "#{config_env()}.exs"
+
+--- ARQUIVO: ./protocol.md ---
+## Project Hyperion: Stream Aggregation and Cache Resolution
+
+The **Hyperion Project** is an Elixir-based data processing pipeline designed to efficiently consume event streams (from Kafka), aggregate related database lookups, and ensure a high-speed cache layer (Redis) is always up-to-date.
+
+-----
+
+### 1\. The Name: Why Hyperion?
+
+The name "Hyperion" is derived from Greek mythology (a Titan god) and astronomy (one of Saturn's moons). In the context of this system, the name is a metaphor for **Aggregation, Efficiency, and Observation**:
+
+  * **Massive Scale:** Hyperion, the Titan, represents *greatness* and *power*, fitting for a system designed to handle high volumes of real-time data from a Kafka stream.
+  * **Centralized Observation:** Hyperion is also known as the father of the Sun, Moon, and Dawn, often associated with the act of *observing*. This aligns with the system's role in **observing** the event stream and accurately **resolving** the required data state in the primary database.
+  * **Elixir/OTP Heritage:** The name implies a powerful, top-level system, much like an **OTP Application** overseeing several specialized processes.
+
+-----
+
+### 2\. The Core Optimization: N+1 Query Reduction
+
+The primary optimization implemented in Project Hyperion is the reduction of the **N+1 Query Problem** during database lookups, using **Batching** and **Multi-tenancy awareness**.
+
+#### The Problem:
+
+If $N$ messages arrive from Kafka, each containing an ID requiring a database lookup, a naive consumer would execute $N$ separate `SELECT` queries:
+
+$$\text{SELECT } * \text{ FROM table WHERE id} = 1$$
+$$\text{SELECT } * \text{ FROM table WHERE id} = 2$$
+$$\ldots$$
+$$\text{SELECT } * \text{ FROM table WHERE id} = N$$
+
+This leads to significant latency and high load on the SQL Server.
+
+#### Hyperion's Solution: Aggregation
+
+Hyperion uses Elixir's **Broadway** library to automatically group $N$ individual messages into a single **batch** (e.g., up to 500 messages, as configured by `batch_size: 500`).
+
+The code then executes a single, highly efficient query to fetch all required records at once:
+
+$$\text{SELECT } * \text{ FROM } \mathbf{TENANT\_SCHEMA}.\text{table } \text{WHERE id IN } (1, 2, \ldots, N)$$
+
+This reduces $N$ I/O operations down to **one** I/O operation, achieving substantial performance gains, especially in high-throughput scenarios.
+
+-----
+
+### 3\. Code Deep Dive: How the Optimization Works
+
+The optimization is implemented across the `Hyperion.KafkaConsumer` and `Hyperion.SQLRepo` modules.
+
+#### A. `Hyperion.KafkaConsumer.handle_batch/3`
+
+This function is the orchestration layer:
+
+1.  **Metadata Extraction:** It extracts the critical multi-tenant identifiers (`tenant_name` and `table_name`) from the first message in the batch.
+2.  **ID Aggregation:** It maps all messages in the batch to extract their `id` values and uses `Enum.uniq()` to ensure the resulting list of IDs for the `IN` clause is clean.
+3.  **Single Query Execution:** It calls `Hyperion.SQLRepo.batch_select_by_ids/3` with the aggregated IDs and the dynamic tenant/table names.
+4.  **Cache Update:** Upon success (`{:ok, resolved_data}`), it pushes the fetched, complete records to the `Hyperion.CacheUpdater` to populate Redis.
+
+#### B. `Hyperion.SQLRepo.batch_select_by_ids/3`
+
+This module is responsible for secure, dynamic SQL generation:
+
+```elixir
+# ...
+  def batch_select_by_ids(ids, tenant_name, table_name) do
+    # 1. Combines tenant and table for the full source name (e.g., "client_a.users")
+    full_table_name = "#{tenant_name}.#{table_name}" 
+
+    # 2. Creates a temporary Ecto schema structure
+    schema = %{
+      __struct__: Ecto.Schema,
+      source: full_table_name, # Critical for multi-tenancy by schema
+      # ...
+    }
+
+    # 3. Builds the single SELECT IN query using the dynamic source and field access
+    query = from r in schema,
+            where: field(r, :id) in ^ids,
+            select: map(r) # Returns data as maps, ideal for JSON/Redis
+    # ...
+  end
+```
+
+By setting the `source: full_table_name` dynamically, the Ecto adapter (`Ecto.Adapters.SQL.TDS` for SQL Server) generates a correctly qualified SQL query, fully adhering to the multi-tenant schema isolation requirement.
+
+
+```mermaid
+graph TD
+    A["Kafka Stream"] --> B{"Kafka Consumer (Broadway)"}
+  
+    B --> C["Batcher: Agrupa IDs"]
+    
+    C --> D["SQL Repo: SELECT IN"]
+    
+    D --> E[("SQL Server")]
+    E --> D
+    
+    D --> F["Cache Updater (GenServer)"]
+    
+    F --> G(("Redis Cache"))
+    
+    F --> H["ACK Mensagem"]
+    
+    style D fill:#003D5B,stroke:#001F3F,color:#fff
+    style G fill:#B60000,stroke:#800000,color:#fff
+    
+    D --- NOTE["N+1 Query Reduction: 1 I/O por Batch"]
+```
+--- ARQUIVO: ./docker-compose.yml ---
+version: "3.8"
+
+services:
+  # 1. Aplicativo Elixir (Hyperion)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: hyperion_app
+    
+    # Define um hostname curto (sem pontos) para funcionar com --sname
+    hostname: hyperion_host 
+    
+    # COMANDO CORRIGIDO: 
+    # Usa --sname (Short Name) em vez de --name.
+    # Roda mix deps.get antes de iniciar.
+    command: >
+      sh -c "mix deps.get && 
+      elixir --sname hyperion@hyperion_host --cookie hyperion_secret -S mix run --no-halt"
+    
+    environment:
+      # URLs de conexão
+      REDIS_URL: redis://hyperion_redis:6379/0
+      
+      # CORREÇÃO CRÍTICA: A senha "Hyperion@123" virou "Hyperion%40123"
+      # O caractere '@' deve ser escapado como '%40' na URL de conexão
+      DATABASE_URL: "ecto://sa:Hyperion%40123@hyperion_mssql:1433/hyperion"
+      
+      KAFKA_BROKERS: "hyperion_kafka:9092"
+      MIX_HOME: /root/.mix
+      
+    depends_on:
+      - redis
+      - kafka
+      - mssql # Adicionado para garantir ordem de boot
+    
+    volumes:
+      - .:/app
+      - /app/_build
+      - /app/deps
+    
+    ports:
+      - "4000:4000"
+      # CORREÇÃO: Mapeado 4370 fora para evitar conflito com EPMD local, mas 4369 dentro
+      - "4370:4369"
+
+  # 2. Cache (Redis)
+  redis:
+    image: redis:7-alpine
+    container_name: hyperion_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
+  # 3. Banco de Dados (MSSQL)
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    container_name: hyperion_mssql
+    environment:
+      SA_PASSWORD: "Hyperion@123"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+      
+    # Healthcheck com flag -C (Trust Server Certificate)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P Hyperion@123 -Q 'SELECT 1' -C || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # 4. Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: hyperion_zk
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_log:/var/lib/zookeeper/log
+
+  # 5. Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: hyperion_kafka
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: hyperion_zk:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: LISTENER_DOCKER:PLAINTEXT,LISTENER_LOCAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: LISTENER_DOCKER
+      KAFKA_ADVERTISED_LISTENERS: LISTENER_DOCKER://hyperion_kafka:9092,LISTENER_LOCAL://localhost:9092
+      KAFKA_LISTENERS: LISTENER_DOCKER://0.0.0.0:9092,LISTENER_LOCAL://0.0.0.0:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_MS: 10000
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+volumes:
+  redis_data:
+  mssql_data:
+  zookeeper_data:
+  zookeeper_log:
+  kafka_data:
+--- ARQUIVO: ./test/test_helper.exs ---
+ExUnit.start()
+
+--- ARQUIVO: ./test/hyperion_ex_test.exs ---
+defmodule HyperionExTest do
+  use ExUnit.Case
+  doctest HyperionEx
+
+  test "greets the world" do
+    assert HyperionEx.hello() == :world
+  end
+end
+
+--- ARQUIVO: ./init-db/init.sh ---
+#!/bin/bash
+
+# Configurações
+DB_USER="SA"
+DB_PASSWORD="hyperion"
+DB_NAME="hyperion"
+SQL_SCRIPT="/usr/src/app/init-db/init.sql"
+
+echo "Aguardando SQL Server ficar online..."
+
+# Loop para aguardar que o MSSQL aceite conexões
+# O teste de conexão usa uma query simples (SELECT 1)
+/opt/mssql-tools/bin/sqlcmd -S localhost -U $DB_USER -P $DB_PASSWORD -Q "SELECT 1"
+while [ $? -ne 0 ]
+do
+  sleep 1
+  /opt/mssql-tools/bin/sqlcmd -S localhost -U $DB_USER -P $DB_PASSWORD -Q "SELECT 1"
+done
+
+echo "SQL Server está online. Executando script de inicialização do DB..."
+
+# Executa o script SQL para criar o DB e a tabela 'receita'
+/opt/mssql-tools/bin/sqlcmd -S localhost -U $DB_USER -P $DB_PASSWORD -i $SQL_SCRIPT
+
+echo "Banco de dados e tabelas inicializados com sucesso."
+
+# O script 'init.sh' deve terminar aqui. O 'docker-compose.yml' cuidará de manter o SQL Server rodando.
+--- ARQUIVO: ./init-db/init.sql ---
+-- Garante que estamos no contexto do master
+USE master;
+GO
+
+-- 1. Cria o banco de dados 'hyperion' se ele não existir
+IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = N'hyperion')
+BEGIN
+    CREATE DATABASE hyperion;
+END
+GO
+
+-- 2. Altera o contexto para o novo banco de dados
+USE hyperion;
+GO
+
+----------------------------------------------------------------------
+-- CONFIGURAÇÃO DE MULTI-TENANCY BASEADA EM ESQUEMAS
+----------------------------------------------------------------------
+
+-- Lista de tenants que queremos provisionar no startup (opcional)
+DECLARE @Tenants TABLE (SchemaName NVARCHAR(128));
+INSERT INTO @Tenants (SchemaName) VALUES 
+('hyperion'), 
+('tenant_a'), 
+('tenant_b'), -- CORRIGIDO: Vírgula adicionada aqui
+('tenant_c')
+;
+
+DECLARE @SchemaName NVARCHAR(128);
+DECLARE @SQL NVARCHAR(MAX);
+
+-- Itera sobre cada nome de esquema (tenant)
+DECLARE tenant_cursor CURSOR FOR SELECT SchemaName FROM @Tenants;
+OPEN tenant_cursor;
+FETCH NEXT FROM tenant_cursor INTO @SchemaName;
+
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    -- A. CRIA O ESQUEMA (Tenant)
+    IF NOT EXISTS (SELECT schema_name FROM information_schema.schemata WHERE schema_name = @SchemaName)
+    BEGIN
+        SET @SQL = 'CREATE SCHEMA ' + QUOTENAME(@SchemaName) + ';';
+        EXEC sp_executesql @SQL;
+        PRINT 'Esquema ' + @SchemaName + ' criado.';
+    END
+    ELSE
+    BEGIN
+        PRINT 'Esquema ' + @SchemaName + ' já existe.';
+    END
+
+    -- B. CRIA A TABELA 'receita' DENTRO DO NOVO ESQUEMA
+    SET @SQL = '
+    -- CORRIGIDO: Usa OBJECT_ID para verificar a existência da tabela em um esquema específico
+    IF OBJECT_ID(QUOTENAME(''' + @SchemaName + ''') + ''.'' + QUOTENAME(''receita''), ''U'') IS NULL
+    BEGIN
+        CREATE TABLE ' + QUOTENAME(@SchemaName) + '.receita (
+            id INT PRIMARY KEY NOT NULL, 
+            dados NVARCHAR(MAX) NOT NULL, 
+            data DATETIME DEFAULT GETDATE(), 
+            status BIT DEFAULT 0 
+        );
+        PRINT ''Tabela ' + @SchemaName + '.receita criada.'';
+    END
+    ';
+    EXEC sp_executesql @SQL;
+
+    FETCH NEXT FROM tenant_cursor INTO @SchemaName;
+END
+
+CLOSE tenant_cursor;
+DEALLOCATE tenant_cursor;
+GO
+
+-- 4. Exemplo de inserção para fins de teste no tenant_a
+USE hyperion;
+GO
+--- ARQUIVO: ./lib/kafka_consumer.ex ---
+defmodule HyperionEx.KafkaConsumer do
+  use Broadway
+
+  require Logger
+  alias Broadway.Message
+
+  # --- 1. Inicialização e Configuração ---
+
+  def start_link(_opts) do
+    config = Application.get_env(:hyperion_ex, __MODULE__)
+
+    if is_nil(config) do
+      raise "ERRO CRÍTICO: Configuração para #{__MODULE__} não encontrada."
+    end
+
+    # [LOGGER ADICIONADO] Confirma que o processo subiu
+    Logger.info("🚀 Iniciando KafkaConsumer (Broadway)...")
+
+    Broadway.start_link(__MODULE__, Keyword.put(config, :name, __MODULE__))
+  end
+
+  # --- 2. Processamento Individual (Router) ---
+
+  @impl true
+  def handle_message(_processor_name, message, _context) do
+    case Jason.decode(message.data) do
+      {:ok, payload} when is_map(payload) ->
+        tenant_id = Map.get(payload, "tenant_id")
+        table_name = Map.get(payload, "table_name") || "receita"
+        id = Map.get(payload, "id")
+
+        if valid_metadata?(tenant_id, id) do
+          # [LOGGER ADICIONADO] Debug para rastrear mensagens individuais chegando (útil para dev)
+          # Use Logger.debug para não poluir produção, ou mude para info se o tráfego for baixo
+          Logger.debug("📩 Mensagem Recebida: [#{tenant_id}.#{table_name}] ID: #{id}")
+
+          message
+          |> Message.update_data(fn _ -> Map.put(payload, "table_name", table_name) end)
+          |> Message.put_batcher(:sql_batcher)
+          |> Message.put_batch_key({tenant_id, table_name})
+        else
+          Logger.warning("⚠️ Mensagem ignorada: Falta tenant_id ou id. Payload: #{inspect(payload)}")
+          Message.failed(message, "missing_metadata")
+        end
+
+      {:error, _reason} ->
+        Logger.error("❌ Mensagem ignorada: JSON inválido.")
+        Message.failed(message, "invalid_json")
+
+      _ ->
+        Message.failed(message, "unknown_payload_format")
+    end
+  end
+
+  # --- 3. Processamento em Lote (Worker) ---
+
+  @impl true
+  def handle_batch(:sql_batcher, messages, batch_info, _context) do
+    {tenant_id, table_name} = batch_info.batch_key
+    entity_ids = Enum.map(messages, fn msg -> msg.data["id"] end)
+    batch_size = length(messages)
+
+    # [LOGGER EXISTENTE] Início do processamento
+    Logger.info("🔄 Processando lote de #{batch_size} itens. Tenant: #{tenant_id}, Tabela: #{table_name}")
+
+    # Medindo tempo para fins de performance (Opcional, mas útil)
+    {time_us, result} = :timer.tc(fn ->
+      with {:ok, db_data} <- HyperionEx.SQLRepo.batch_select_by_ids(entity_ids, tenant_id, table_name),
+           :ok <- HyperionEx.CacheUpdater.update_many(db_data, tenant_id, table_name) do
+        :ok
+      else
+        {:error, reason} -> {:error, reason}
+      end
+    end)
+
+    case result do
+      :ok ->
+        # [LOGGER ADICIONADO] Sucesso e tempo de execução
+        Logger.info("✅ Lote finalizado com sucesso em #{div(time_us, 1000)}ms. #{batch_size} mensagens confirmadas (ACK).")
+        messages
+
+      {:error, reason} ->
+        # [LOGGER EXISTENTE] Erro
+        Logger.error("🔥 Falha no lote [#{tenant_id}/#{table_name}]: #{inspect(reason)}")
+
+        Enum.map(messages, fn msg ->
+          Message.failed(msg, reason)
+        end)
+    end
+  end
+
+  # --- Funções Auxiliares ---
+
+  defp valid_metadata?(tenant_id, id) do
+    is_binary(tenant_id) and tenant_id != "" and not is_nil(id)
+  end
+end
+
+--- ARQUIVO: ./lib/application.ex ---
+defmodule HyperionEx.Application do
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    redis_url = Application.get_env(:hyperion_ex, :redis_url) || "redis://localhost:6379/0"
+    kafka_brokers = [{"hyperion_kafka", 9092}]
+
+    children = [
+      # 1. Inicia o Repositório Ecto (SQL Server)
+      HyperionEx.SQLRepo,
+
+      # 2. Inicia o Pool Redix configurado (nome: :redix_pool de config.exs)
+      %{
+        id: Redix,
+        start: {Redix, :start_link, [redis_url, [name: :redix_pool]]}
+      },
+      # %{
+      #   id: :brod_client_producer,
+      #   start: {:brod, :start_client, [kafka_brokers, :brod_client_producer, _client_config = []]}
+      # },
+
+      # 3. Inicia o Consumer Broadway/Kafka (configurado em config.exs)
+      HyperionEx.KafkaConsumer
+    ]
+
+    opts = [strategy: :one_for_one, name: HyperionEx.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+end
+
+--- ARQUIVO: ./lib/data_seeder.ex ---
+defmodule HyperionEx.DataSeeder do
+  require Logger
+
+  def tenants do
+    ["tenant_a", "tenant_b", "tenant_c"]
+  end
+
+  def insert_random() do
+    tenant = Enum.random(tenants())
+    # Aumentei o range do ID para 10 Milhões para evitar colisão em testes massivos
+    random_start_id = :rand.uniform(10_000_000)
+    insert_one_million_records(tenant, 1000, random_start_id)
+  end
+
+  # --- NOVO: Roda X vezes sequencialmente ---
+  def populate_sequencial(n \\ 100) do
+    Logger.info("Iniciando carga sequencial de #{n} lotes...")
+
+    1..n
+    |> Enum.each(fn i ->
+      Logger.info("--- Lote #{i}/#{n} ---")
+      insert_random()
+    end)
+  end
+
+  # --- NOVO: Roda X vezes EM PARALELO (Cuidado: Alto consumo de CPU/DB) ---
+  def populate_parallel(n \\ 50) do
+    Logger.info("Iniciando carga PARALELA de #{n} lotes...")
+
+    # Task.async_stream roda processos simultâneos (limitado pelo número de cores ou max_concurrency)
+    1..n
+    |> Task.async_stream(fn _ ->
+      insert_random()
+    end, max_concurrency: 10, timeout: :infinity)
+    |> Stream.run() # Executa o stream
+
+    Logger.info("Carga paralela finalizada.")
+  end
+
+  @spec insert_one_million_records(String.t(), non_neg_integer(), non_neg_integer()) :: :ok
+  def insert_one_million_records(tenant_name, count \\ 1000, start_id \\ 1) do
+    # ... (MANTENHA O RESTO DA FUNÇÃO IGUAL AO QUE JÁ ESTAVA FUNCIONANDO) ...
+    # Lembre-se que aqui dentro você já corrigiu o table_name="receita" e prefix: tenant_name
+
+    Logger.info("Iniciando seeder para #{tenant_name}. IDs: #{start_id} até #{start_id + count - 1}")
+    table_name = "receita"
+    batch_size = 500
+
+    start_id..(start_id + count - 1)
+    |> Stream.map(fn i ->
+      %{
+        id: i,
+        dados: Jason.encode!(%{tenant: tenant_name, id_interno: i, random: :rand.uniform()}),
+        status: rem(i, 2) == 0
+      }
+    end)
+    |> Stream.chunk_every(batch_size)
+    |> Enum.each(fn chunk ->
+      try do
+        case HyperionEx.SQLRepo.insert_all(table_name, chunk, prefix: tenant_name) do
+          {inserted_count, _} ->
+            Logger.debug("Inseriu #{inserted_count} registros em #{tenant_name}.#{table_name}.")
+          {:error, reason} ->
+            Logger.error("Erro no lote: #{inspect(reason)}")
+        end
+      rescue
+        e ->
+          Logger.error("Erro SQL em #{tenant_name}: #{inspect(e)}")
+      end
+    end)
+    :ok
+  end
+end
+
+--- ARQUIVO: ./lib/data_resolver.ex ---
+defmodule HyperionEx.DataResolver do
+  @spec resolve(map) :: map
+  def resolve(raw_data) do
+    operation = Map.get(raw_data, "event_type")
+
+    resolved_data = raw_data
+    |> Map.take(["id"])
+
+    resolved_data
+    |> Map.put(:operation, String.downcase(operation))
+  end
+end
+
+--- ARQUIVO: ./lib/massive_producer.ex ---
+defmodule HyperionEx.MassiveProducer do
+  require Logger
+
+  # Configurações do Kafka
+  @kafka_client_id :hyperion_producer_client
+  @kafka_topic "hyperion_stream_receita"
+  @kafka_hosts [{"hyperion_kafka", 9092}]
+
+  @doc """
+  Executa o fluxo Read-Only no Producer:
+  1. Busca no Redis (MGET)
+  2. Busca falhas no SQL Server (apenas leitura)
+  3. Envia para o Kafka
+  (A atualização do Cache fica por conta do Consumer)
+  """
+  def process_ids(tenant_id, ids) when is_list(ids) do
+    ensure_kafka_client()
+
+    total_count = length(ids)
+    Logger.info("🚀 Iniciando processamento Massivo: #{total_count} IDs para '#{tenant_id}'")
+
+    batch_size = 500
+
+    ids
+    |> Stream.chunk_every(batch_size)
+    |> Enum.with_index(1)
+    |> Enum.each(fn {batch_ids, index} ->
+      process_batch(tenant_id, batch_ids, index)
+    end)
+
+    Logger.info("🏁 Processamento finalizado para #{total_count} registros.")
+  end
+
+  # --- LÓGICA DO BATCH ---
+
+  defp process_batch(tenant_id, ids, batch_index) do
+    table_name = "receita"
+
+    {_time_us, _result} = :timer.tc(fn ->
+      # 1. Busca no Redis
+      {cached_data, missing_ids} = fetch_from_cache(tenant_id, table_name, ids)
+
+      hits = length(cached_data)
+      misses = length(missing_ids)
+
+      # 2. Busca no SQL (apenas o que faltou, SEM atualizar cache)
+      db_data =
+        if misses == 0 do
+          []
+        else
+          Logger.info("   🔍 Lote #{batch_index}: Cache Miss em #{misses} itens. Buscando no SQL...")
+          # MUDANÇA: Chamamos a função que só lê, não grava
+          fetch_from_db(tenant_id, table_name, missing_ids)
+        end
+
+      # 3. Junta tudo para enviar ao Kafka
+      all_data = cached_data ++ db_data
+      total_found = length(all_data)
+
+      # 4. Envia para o Kafka
+      if total_found > 0 do
+        send_to_kafka(tenant_id, all_data)
+
+        Logger.info(
+          "✅ Lote #{batch_index} | " <>
+          "Total: #{total_found} | " <>
+          "📦 Cache Hits: #{hits} | " <>
+          "🗄️ SQL: #{misses} | " <>
+          "🚀 Kafka: Enviado"
+        )
+      else
+        Logger.warning("⚠️ Lote #{batch_index}: Nenhum dado encontrado (nem Cache, nem SQL).")
+      end
+    end)
+  end
+
+  # --- CAMADA DE CACHE (REDIS) ---
+
+  defp fetch_from_cache(tenant_id, table_name, ids) do
+    keys = Enum.map(ids, fn id -> "hyperion:#{tenant_id}:#{table_name}:#{id}" end)
+
+    case Redix.command(:redix_pool, ["MGET" | keys]) do
+      {:ok, results} ->
+        zipped = Enum.zip(ids, results)
+
+        found =
+          zipped
+          |> Enum.filter(fn {_, val} -> val != nil end)
+          |> Enum.map(fn {_, json} -> Jason.decode!(json) end)
+
+        missing_ids =
+          zipped
+          |> Enum.filter(fn {_, val} -> val == nil end)
+          |> Enum.map(fn {id, _} -> id end)
+
+        {found, missing_ids}
+
+      {:error, reason} ->
+        Logger.error("❌ Erro no Redis: #{inspect(reason)}. Assumindo tudo como Miss.")
+        {[], ids}
+    end
+  end
+
+  # --- CAMADA DE BANCO (SQL SERVER) ---
+
+  # MUDANÇA: Renomeado para refletir que NÃO atualiza cache
+  defp fetch_from_db(tenant_id, table_name, ids) do
+    case HyperionEx.SQLRepo.batch_select_by_ids(ids, tenant_id, table_name) do
+      {:ok, records} ->
+        # MUDANÇA: Removemos a chamada ao CacheUpdater.
+        # O Producer agora é passivo em relação ao cache.
+        records
+
+      {:error, reason} ->
+        Logger.error("❌ Erro no SQL: #{inspect(reason)}")
+        []
+    end
+  end
+
+  # --- CAMADA DE MENSAGERIA (KAFKA) ---
+
+  defp ensure_kafka_client do
+    if Process.whereis(@kafka_client_id) == nil do
+      Logger.info("🔌 Iniciando cliente Kafka sob demanda...")
+      :brod.start_client(@kafka_hosts, @kafka_client_id, _client_config = [])
+    end
+
+    case :brod.start_producer(@kafka_client_id, @kafka_topic, _producer_config = []) do
+      :ok -> :ok
+      {:error, {:already_started, _}} -> :ok
+      error -> throw error
+    end
+    :ok
+  end
+
+  defp send_to_kafka(tenant_id, data_list) do
+    batch =
+      Enum.map(data_list, fn item ->
+        key = "#{tenant_id}_#{item["id"]}"
+
+        payload = Jason.encode!(%{
+          "tenant_id" => tenant_id,
+          "id" => item["id"],
+          "table_name" => "receita",
+          # "payload_original" => item
+        })
+
+        %{key: key, value: payload, headers: []}
+      end)
+
+    case :brod.produce_sync(@kafka_client_id, @kafka_topic, 0, "", batch) do
+      :ok -> :ok
+      {:error, reason} -> Logger.error("❌ Falha no envio Kafka: #{inspect(reason)}")
+    end
+  end
+end
+
+--- ARQUIVO: ./lib/sql_repo.ex ---
+defmodule HyperionEx.SQLRepo do
+  use Ecto.Repo,
+    otp_app: :hyperion_ex,
+    adapter: Ecto.Adapters.Tds
+
+  import Ecto.Query
+  require Logger
+
+  @doc "Executa um SELECT massivo em uma tabela de um schema/tenant específico."
+  @spec batch_select_by_ids(list(any), String.t(), String.t()) :: {:ok, list(map)} | {:error, any}
+  def batch_select_by_ids(ids, tenant_name, table_name)
+      when is_list(ids) and length(ids) > 0 do
+    # CORREÇÃO: Não concatenamos mais. Usamos a tabela crua na query.
+    query =
+      from(r in table_name,
+        where: field(r, :id) in ^ids,
+        select: %{
+          "id" => field(r, :id),
+          "dados" => field(r, :dados),
+          "status" => field(r, :status),
+          "data" => field(r, :data)
+        }
+      )
+
+    # CORREÇÃO: Passamos 'prefix: tenant_name' para o Repo.all
+    # Isso gera [tenant].[tabela] corretamente no SQL Server
+    case HyperionEx.SQLRepo.all(query, prefix: tenant_name) do
+      records when is_list(records) ->
+        {:ok, records}
+
+      error ->
+        {:error, error}
+    end
+  rescue
+    e ->
+      Logger.error(
+        "Falha na query (Schema: #{tenant_name}, Tabela: #{table_name}): #{inspect(e)}"
+      )
+
+      {:error, e}
+  end
+
+  def batch_select_by_ids([], _, _), do: {:ok, []}
+
+  # --- API PÚBLICA ---
+
+  # import Ecto.Query
+
+def test() do
+    # MUDANÇA: Adicionado order_by para garantir que pegamos SEMPRE OS MESMOS IDs
+    query =
+      from(r in "receita",
+        select: field(r, :id),
+        order_by: [asc: field(r, :id)], # <--- ISSO RESOLVE O PROBLEMA
+        limit: 10000 # Reduzi para 1000 para facilitar visualização
+      )
+
+    real_ids = HyperionEx.SQLRepo.all(query, prefix: "tenant_a")
+    HyperionEx.MassiveProducer.process_ids("tenant_a", real_ids)
+  end
+end
+
+--- ARQUIVO: ./lib/cache_updater.ex ---
+defmodule HyperionEx.CacheUpdater do
+  require Logger
+
+  def update_many([], _tenant_id, _table_name), do: :ok
+
+  def update_many(records, tenant_id, table_name) do
+    # Monta os comandos para o Pipeline do Redis
+    # Formato: [ ["SET", key, value, "EX", ttl], ["SET", ...], ... ]
+    commands = Enum.map(records, fn record ->
+      # IMPORTANTE: Garanta que "id" venha como String ou converta para string
+      id = record["id"] || record[:id]
+
+      # Chave padronizada: hyperion:tenant_a:receita:123
+      key = "hyperion:#{tenant_id}:#{table_name}:#{id}"
+
+      # O valor deve ser uma string (JSON)
+      value = Jason.encode!(record)
+
+      # Comando SET com expiração de 1 hora (3600s)
+      ["SET", key, value, "EX", "3600"]
+    end)
+
+    # Envia tudo de uma vez para o Redis
+    case Redix.pipeline(:redix_pool, commands) do
+      {:ok, _results} ->
+        Logger.debug("💾 Cache Redis atualizado com sucesso para #{length(records)} registros.")
+        :ok
+
+      {:error, reason} ->
+        Logger.error("❌ Falha ao gravar no Redis: #{inspect(reason)}")
+        :error
+    end
+  end
+
+  @doc """
+  Limpa apenas as chaves da aplicação (hyperion:*).
+  Seguro para usar se você compartilha o Redis com outras apps.
+  """
+  def clear_app_cache do
+    Logger.info("🧹 Buscando chaves 'hyperion:*' para deletar...")
+
+    # 1. Busca todas as chaves do padrão
+    case Redix.command(:redix_pool, ["KEYS", "hyperion:*"]) do
+      {:ok, []} ->
+        Logger.info("✨ O cache já está vazio.")
+        :ok
+
+      {:ok, keys} ->
+        # 2. Deleta todas de uma vez (DEL key1 key2 key3...)
+        case Redix.command(:redix_pool, ["DEL" | keys]) do
+          {:ok, count} ->
+            Logger.info("🧹 Limpeza concluída! #{count} registros removidos.")
+            :ok
+          {:error, reason} ->
+            Logger.error("❌ Erro ao deletar chaves: #{inspect(reason)}")
+        end
+
+      {:error, reason} ->
+        Logger.error("❌ Erro ao listar chaves: #{inspect(reason)}")
+    end
+  end
+
+  @doc """
+  ⚠️ CUIDADO: Apaga TUDO no banco de dados atual do Redis.
+  Útil para resetar o ambiente de dev completamente.
+  """
+  def flush_redis do
+    case Redix.command(:redix_pool, ["FLUSHDB"]) do
+      {:ok, "OK"} ->
+        Logger.warning("💥 KABOOM! Redis completamente zerado (FLUSHDB).")
+        :ok
+      error ->
+        Logger.error("Erro ao flushar: #{inspect(error)}")
+    end
+  end
+end
+
+--- ARQUIVO: ./lib/hyperion_ex.ex ---
+defmodule HyperionEx do
+  @moduledoc """
+  Documentation for `HyperionEx`.
+  """
+
+  @doc """
+  Hello world.
+
+  ## Examples
+
+      iex> HyperionEx.hello()
+      :world
+
+  """
+  def hello do
+    :world
+  end
+end
+
+--- ARQUIVO: ./remote_docker_access.sh ---
+docker exec -it hyperion_app iex --sname debug --cookie hyperion_secret --remsh hyperion@hyperion_host
+
+
+docker exec -it hyperion_mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Hyperion@123" -C -i /tmp/init.sql
+
+
+docker exec hyperion_kafka kafka-topics --bootstrap-server localhost:9092 --create --topic hyperion_output_eventos --partitions 1 --replication-factor 1
+--- ARQUIVO: ./migration.exs ---
+# 1. Define a lista de tenants
+tenants = ["tenant_a", "tenant_b", "tenant_c"]
+
+# 2. Itera e cria as estruturas
+Enum.each(tenants, fn t ->
+  require Logger
+  Logger.info("Criando estrutura para: #{t}")
+
+  # Cria o Schema (se não existir)
+  HyperionEx.SQLRepo.query("IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '#{t}') EXEC('CREATE SCHEMA [#{t}]')")
+
+  # Cria a Tabela (se não existir)
+  # Nota: ID não é auto-incremento (IDENTITY), por isso passamos manualmente no seeder
+  HyperionEx.SQLRepo.query("""
+    IF OBJECT_ID('#{t}.receita', 'U') IS NULL
+    BEGIN
+        CREATE TABLE #{t}.receita (
+            id INT PRIMARY KEY NOT NULL,
+            dados NVARCHAR(MAX) NOT NULL,
+            data DATETIME DEFAULT GETDATE(),
+            status BIT DEFAULT 0
+        )
+    END
+  """)
+end)
+
+
+:brod.start_client([{"hyperion_kafka", 9092}], :hyperion_producer_client, _client_config=[])
+:brod.start_producer(:hyperion_producer_client, "hyperion_stream_receita", _producer_config=[])
+
+--- ARQUIVO: ./.formatter.exs ---
+# Used by "mix format"
+[
+  inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"]
+]
+
+----------------------------------------------------
+### ✅ Geração de Contexto TOTAL Concluída. Arquivo contexto_total.txt pronto. ###

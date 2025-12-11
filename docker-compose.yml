@@ -1,0 +1,122 @@
+version: "3.8"
+
+services:
+  # 1. Aplicativo Elixir (Hyperion)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: hyperion_app
+    
+    # Define um hostname curto (sem pontos) para funcionar com --sname
+    hostname: hyperion_host 
+    
+    # COMANDO CORRIGIDO: 
+    # Usa --sname (Short Name) em vez de --name.
+    # Roda mix deps.get antes de iniciar.
+    command: >
+      sh -c "mix deps.get && 
+      elixir --sname hyperion@hyperion_host --cookie hyperion_secret -S mix run --no-halt"
+    
+    environment:
+      # URLs de conexão
+      REDIS_URL: redis://hyperion_redis:6379/0
+      
+      # CORREÇÃO CRÍTICA: A senha "Hyperion@123" virou "Hyperion%40123"
+      # O caractere '@' deve ser escapado como '%40' na URL de conexão
+      DATABASE_URL: "ecto://sa:Hyperion%40123@hyperion_mssql:1433/hyperion"
+      
+      KAFKA_BROKERS: "hyperion_kafka:9092"
+      MIX_HOME: /root/.mix
+      
+    depends_on:
+      - redis
+      - kafka
+      - mssql # Adicionado para garantir ordem de boot
+    
+    volumes:
+      - .:/app
+      - /app/_build
+      - /app/deps
+    
+    ports:
+      - "4000:4000"
+      # CORREÇÃO: Mapeado 4370 fora para evitar conflito com EPMD local, mas 4369 dentro
+      - "4370:4369"
+
+  # 2. Cache (Redis)
+  redis:
+    image: redis:7-alpine
+    container_name: hyperion_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
+  # 3. Banco de Dados (MSSQL)
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    container_name: hyperion_mssql
+    environment:
+      SA_PASSWORD: "Hyperion@123"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+      
+    # Healthcheck com flag -C (Trust Server Certificate)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P Hyperion@123 -Q 'SELECT 1' -C || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # 4. Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: hyperion_zk
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_log:/var/lib/zookeeper/log
+
+  # 5. Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: hyperion_kafka
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: hyperion_zk:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: LISTENER_DOCKER:PLAINTEXT,LISTENER_LOCAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: LISTENER_DOCKER
+      KAFKA_ADVERTISED_LISTENERS: LISTENER_DOCKER://hyperion_kafka:9092,LISTENER_LOCAL://localhost:9092
+      KAFKA_LISTENERS: LISTENER_DOCKER://0.0.0.0:9092,LISTENER_LOCAL://0.0.0.0:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_MS: 10000
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+volumes:
+  redis_data:
+  mssql_data:
+  zookeeper_data:
+  zookeeper_log:
+  kafka_data:
