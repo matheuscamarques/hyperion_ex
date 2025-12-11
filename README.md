@@ -1,3 +1,5 @@
+<img width="1024" height="1024" alt="Gemini_Generated_Image_2d5sbs2d5sbs2d5s" src="https://github.com/user-attachments/assets/12a64c4c-f557-43ac-a0d7-891ad531b033" />
+
 ## Project Hyperion: Stream Aggregation and Cache Resolution
 
 **Hyperion** é um *data processing pipeline* construído em **Elixir/OTP** que visa otimizar o consumo de *event streams* (Kafka), realizar *lookups* eficientes no banco de dados e garantir a alta disponibilidade e frescor dos dados em um cache (Redis). Sua principal inovação é a **redução do problema N+1 Query** através do *batching* inteligente de consultas.
